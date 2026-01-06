@@ -12,6 +12,7 @@
 //! - Byte 44: Player LEDs
 //! - Bytes 45-47: Lightbar RGB
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// USB output report ID for DualSense
@@ -58,7 +59,8 @@ pub enum DualSenseOutputError {
 }
 
 /// Adaptive trigger effect types
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "type")]
 pub enum AdaptiveTriggerEffect {
     /// No effect (trigger feels normal)
     #[default]
@@ -285,7 +287,8 @@ impl AdaptiveTriggerEffect {
 }
 
 /// Mute button LED mode
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MuteLedMode {
     #[default]
     Off,
@@ -304,7 +307,7 @@ impl MuteLedMode {
 }
 
 /// RGB lightbar color
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct LightbarColor {
     pub red: u8,
     pub green: u8,
@@ -351,7 +354,7 @@ impl LightbarColor {
 }
 
 /// Player indicator LEDs (5 white LEDs under touchpad)
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct PlayerLeds {
     /// Bitmask of which LEDs are on (bits 0-4)
     pub leds: u8,

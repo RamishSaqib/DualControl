@@ -9,6 +9,7 @@
 
 pub mod hid;
 pub mod output;
+pub mod profile;
 pub mod protocol;
 
 // Re-export commonly used types
@@ -19,6 +20,10 @@ pub use hid::{
 pub use output::{
     AdaptiveTriggerEffect, DualSenseOutput, DualSenseOutputError, LightbarColor, MuteLedMode,
     PlayerLeds,
+};
+pub use profile::{
+    ButtonAction, ButtonMapping, DeadzoneShape, Profile, ProfileError, StickCurve, StickMapping,
+    StickSettings, TriggerSettings,
 };
 pub use protocol::{
     ds4::{parse_ds4_usb_report, parse_dpad, Ds4ParseError},
