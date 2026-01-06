@@ -1,0 +1,11 @@
+//! HID device enumeration and communication
+//!
+//! This module handles discovering and communicating with
+//! PlayStation controllers over USB and Bluetooth.
+
+mod enumerate;
+
+pub use enumerate::{
+    controller_type_from_product_id, enumerate_controllers, product_ids, ConnectionType,
+    ControllerInfo, ControllerType, EnumerateError, SONY_VENDOR_ID,
+};

@@ -1,0 +1,13 @@
+[package]
+name = "dualcontrol-vigem"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "ViGEmBus bindings for DualControl"
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
