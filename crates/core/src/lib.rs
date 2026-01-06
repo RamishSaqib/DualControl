@@ -28,10 +28,8 @@ pub use profile::{
     StickSettings, TriggerSettings,
 };
 pub use protocol::{
-    ds4::{parse_ds4_usb_report, parse_dpad, Ds4ParseError},
+    ds4::{parse_dpad, parse_ds4_usb_report, Ds4ParseError},
     dualsense::{parse_dualsense_usb_report, DualSenseParseError},
     ControllerState,
 };
-pub use service::{
-    ControllerSession, ProcessedState, ServiceConfig, ServiceError, SessionStats,
-};
+pub use service::{ControllerSession, ProcessedState, ServiceConfig, ServiceError, SessionStats};

@@ -53,11 +53,13 @@ pub enum VirtualButton {
 /// Action to perform when a button is pressed
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "type")]
+#[derive(Default)]
 pub enum ButtonAction {
     /// Map to a virtual button
     Button { target: VirtualButton },
 
     /// No action (disable the button)
+    #[default]
     None,
 
     /// Toggle a button (press once to hold, press again to release)
@@ -74,11 +76,6 @@ pub enum ButtonAction {
     Macro { name: String },
 }
 
-impl Default for ButtonAction {
-    fn default() -> Self {
-        ButtonAction::None
-    }
-}
 
 impl ButtonAction {
     /// Create a simple button mapping
@@ -211,7 +208,8 @@ impl ButtonMapping {
     }
 }
 
-/// Stick axis
+/// Stick axis (reserved for future per-axis configuration)
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StickAxis {
@@ -223,6 +221,7 @@ pub enum StickAxis {
 
 /// Stick mapping configuration
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct StickMapping {
     /// Invert left stick X axis
     pub invert_left_x: bool,
@@ -236,17 +235,6 @@ pub struct StickMapping {
     pub swap_sticks: bool,
 }
 
-impl Default for StickMapping {
-    fn default() -> Self {
-        Self {
-            invert_left_x: false,
-            invert_left_y: false,
-            invert_right_x: false,
-            invert_right_y: false,
-            swap_sticks: false,
-        }
-    }
-}
 
 impl StickMapping {
     pub fn new() -> Self {

@@ -32,7 +32,7 @@ pub struct ControllerState {
     pub r3: bool,
 
     // Menu buttons
-    pub share: bool,   // "Create" on DualSense
+    pub share: bool, // "Create" on DualSense
     pub options: bool,
     pub ps: bool,
     pub touchpad_click: bool,
@@ -63,7 +63,7 @@ pub struct ControllerState {
     pub accel_z: i16,
 
     // Battery
-    pub battery_level: u8,    // 0-100 percentage
+    pub battery_level: u8, // 0-100 percentage
     pub battery_charging: bool,
 
     // Adaptive trigger feedback (DualSense only)

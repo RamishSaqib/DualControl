@@ -9,8 +9,8 @@
 use std::time::Duration;
 use thiserror::Error;
 
-use crate::hid::{ConnectionType, ControllerInfo, ControllerType};
-use crate::profile::{Profile, StickSettings, TriggerSettings};
+use crate::hid::ControllerInfo;
+use crate::profile::Profile;
 use crate::protocol::ControllerState;
 
 /// Errors that can occur in the controller service
@@ -75,9 +75,7 @@ impl ProcessedState {
     /// Create a processed state from raw input and profile
     pub fn from_raw(raw: ControllerState, profile: &Profile) -> Self {
         // Apply stick settings
-        let (lx, ly) = profile
-            .left_stick
-            .apply(raw.left_stick_x, raw.left_stick_y);
+        let (lx, ly) = profile.left_stick.apply(raw.left_stick_x, raw.left_stick_y);
         let (rx, ry) = profile
             .right_stick
             .apply(raw.right_stick_x, raw.right_stick_y);
@@ -180,6 +178,7 @@ impl ControllerSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hid::{ConnectionType, ControllerType};
 
     #[test]
     fn test_service_config_default() {

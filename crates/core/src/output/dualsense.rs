@@ -176,7 +176,11 @@ impl AdaptiveTriggerEffect {
                 bytes[5] = (force_packed >> 16) as u8;
                 bytes[6] = (force_packed >> 24) as u8;
             }
-            AdaptiveTriggerEffect::Weapon { start, end, strength } => {
+            AdaptiveTriggerEffect::Weapon {
+                start,
+                end,
+                strength,
+            } => {
                 if *start < 2 || *start > 7 {
                     return Err(DualSenseOutputError::InvalidTriggerPosition(*start));
                 }
@@ -494,7 +498,9 @@ impl DualSenseOutput {
     }
 
     /// Build the USB output report (48 bytes)
-    pub fn build_usb_report(&self) -> Result<[u8; DUALSENSE_OUTPUT_REPORT_SIZE], DualSenseOutputError> {
+    pub fn build_usb_report(
+        &self,
+    ) -> Result<[u8; DUALSENSE_OUTPUT_REPORT_SIZE], DualSenseOutputError> {
         let mut report = [0u8; DUALSENSE_OUTPUT_REPORT_SIZE];
 
         // Report ID
@@ -650,7 +656,7 @@ mod tests {
         };
         let encoded = effect.encode().unwrap();
         assert_eq!(encoded[0], 0x21); // Mode byte
-        // Zone mask should have bits for zones 3-9
+                                      // Zone mask should have bits for zones 3-9
     }
 
     #[test]
@@ -995,28 +1001,26 @@ mod tests {
 
     #[test]
     fn test_build_usb_report_trigger_effects() {
-        let output = DualSenseOutput::new()
-            .with_right_trigger(AdaptiveTriggerEffect::Weapon {
-                start: 2,
-                end: 5,
-                strength: 8,
-            });
+        let output = DualSenseOutput::new().with_right_trigger(AdaptiveTriggerEffect::Weapon {
+            start: 2,
+            end: 5,
+            strength: 8,
+        });
         let report = output.build_usb_report().unwrap();
 
         // Right trigger effect starts at byte 11
         assert_eq!(report[11], 0x25); // Weapon mode
-        assert_eq!(report[12], 2);    // Start
-        assert_eq!(report[13], 5);    // End
-        assert_eq!(report[14], 7);    // strength-1
+        assert_eq!(report[12], 2); // Start
+        assert_eq!(report[13], 5); // End
+        assert_eq!(report[14], 7); // strength-1
     }
 
     #[test]
     fn test_build_usb_report_with_invalid_effect_fails() {
-        let output = DualSenseOutput::new()
-            .with_right_trigger(AdaptiveTriggerEffect::Feedback {
-                position: 15, // Invalid
-                strength: 4,
-            });
+        let output = DualSenseOutput::new().with_right_trigger(AdaptiveTriggerEffect::Feedback {
+            position: 15, // Invalid
+            strength: 4,
+        });
 
         assert!(output.build_usb_report().is_err());
     }

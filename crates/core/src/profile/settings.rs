@@ -110,16 +110,8 @@ impl StickSettings {
             DeadzoneShape::Square => nx.abs().max(ny.abs()),
             DeadzoneShape::Cross => {
                 // Apply deadzone separately to each axis
-                let dx = if nx.abs() < self.deadzone {
-                    0.0
-                } else {
-                    nx
-                };
-                let dy = if ny.abs() < self.deadzone {
-                    0.0
-                } else {
-                    ny
-                };
+                let dx = if nx.abs() < self.deadzone { 0.0 } else { nx };
+                let dy = if ny.abs() < self.deadzone { 0.0 } else { ny };
                 // For cross deadzone, process each axis independently below
                 // Just use a dummy magnitude here
                 (dx * dx + dy * dy).sqrt()
