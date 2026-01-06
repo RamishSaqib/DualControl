@@ -1,0 +1,27 @@
+[package]
+name = "dualcontrol-app"
+version = "0.1.0"
+edition = "2021"
+description = "DualControl - PlayStation Controller Management"
+license = "MIT"
+
+[lib]
+name = "dualcontrol_app"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dualcontrol-core = { path = "../../crates/core" }
+dualcontrol-vigem = { path = "../../crates/vigem" }
+tokio = { version = "1", features = ["sync"] }
+tracing = "0.1"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

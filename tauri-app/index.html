@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DualControl</title>
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="logo">
+        <span class="logo-icon">🎮</span>
+        <h1>DualControl</h1>
+      </div>
+      <div class="status-bar">
+        <span id="vigem-status" class="status-indicator">ViGEm: Checking...</span>
+        <span id="controller-count" class="status-indicator">Controllers: 0</span>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <section class="section">
+          <h2>Controllers</h2>
+          <div id="controller-list" class="controller-list">
+            <p class="empty-state">No controllers detected</p>
+          </div>
+          <button id="scan-btn" class="btn btn-primary">Scan for Controllers</button>
+        </section>
+
+        <section class="section">
+          <h2>Profiles</h2>
+          <select id="profile-select" class="select">
+            <option value="Default">Default</option>
+          </select>
+          <div class="btn-group">
+            <button id="save-profile-btn" class="btn btn-secondary">Save</button>
+            <button id="new-profile-btn" class="btn btn-secondary">New</button>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Content Area -->
+      <div class="content">
+        <!-- Tabs -->
+        <nav class="tabs">
+          <button class="tab active" data-tab="buttons">Buttons</button>
+          <button class="tab" data-tab="sticks">Sticks</button>
+          <button class="tab" data-tab="triggers">Triggers</button>
+          <button class="tab" data-tab="leds">LEDs</button>
+          <button class="tab" data-tab="haptics">Haptics</button>
+        </nav>
+
+        <!-- Tab Panels -->
+        <div class="tab-content">
+          <!-- Buttons Tab -->
+          <div id="buttons-panel" class="panel active">
+            <h3>Button Mapping</h3>
+            <div class="mapping-grid">
+              <div class="mapping-item">
+                <label>Cross (A)</label>
+                <select class="mapping-select" data-button="cross">
+                  <option value="a">A</option>
+                  <option value="b">B</option>
+                  <option value="x">X</option>
+                  <option value="y">Y</option>
+                  <option value="none">None</option>
+                </select>
+              </div>
+              <div class="mapping-item">
+                <label>Circle (B)</label>
+                <select class="mapping-select" data-button="circle">
+                  <option value="b" selected>B</option>
+                  <option value="a">A</option>
+                  <option value="x">X</option>
+                  <option value="y">Y</option>
+                  <option value="none">None</option>
+                </select>
+              </div>
+              <div class="mapping-item">
+                <label>Square (X)</label>
+                <select class="mapping-select" data-button="square">
+                  <option value="x" selected>X</option>
+                  <option value="a">A</option>
+                  <option value="b">B</option>
+                  <option value="y">Y</option>
+                  <option value="none">None</option>
+                </select>
+              </div>
+              <div class="mapping-item">
+                <label>Triangle (Y)</label>
+                <select class="mapping-select" data-button="triangle">
+                  <option value="y" selected>Y</option>
+                  <option value="a">A</option>
+                  <option value="b">B</option>
+                  <option value="x">X</option>
+                  <option value="none">None</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sticks Tab -->
+          <div id="sticks-panel" class="panel">
+            <h3>Stick Settings</h3>
+            <div class="settings-grid">
+              <div class="setting-group">
+                <h4>Left Stick</h4>
+                <div class="setting-item">
+                  <label>Deadzone</label>
+                  <input type="range" id="left-deadzone" min="0" max="50" value="10" />
+                  <span id="left-deadzone-value">10%</span>
+                </div>
+                <div class="setting-item">
+                  <label>Curve</label>
+                  <select id="left-curve">
+                    <option value="linear">Linear</option>
+                    <option value="enhanced">Enhanced</option>
+                    <option value="aggressive">Aggressive</option>
+                    <option value="instant">Instant</option>
+                  </select>
+                </div>
+                <div class="setting-item">
+                  <label>Invert Y</label>
+                  <input type="checkbox" id="left-invert-y" />
+                </div>
+              </div>
+              <div class="setting-group">
+                <h4>Right Stick</h4>
+                <div class="setting-item">
+                  <label>Deadzone</label>
+                  <input type="range" id="right-deadzone" min="0" max="50" value="10" />
+                  <span id="right-deadzone-value">10%</span>
+                </div>
+                <div class="setting-item">
+                  <label>Curve</label>
+                  <select id="right-curve">
+                    <option value="linear">Linear</option>
+                    <option value="enhanced">Enhanced</option>
+                    <option value="aggressive">Aggressive</option>
+                    <option value="instant">Instant</option>
+                  </select>
+                </div>
+                <div class="setting-item">
+                  <label>Invert Y</label>
+                  <input type="checkbox" id="right-invert-y" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Triggers Tab -->
+          <div id="triggers-panel" class="panel">
+            <h3>Trigger Settings</h3>
+            <div class="settings-grid">
+              <div class="setting-group">
+                <h4>Left Trigger (L2)</h4>
+                <div class="setting-item">
+                  <label>Effect</label>
+                  <select id="left-trigger-effect">
+                    <option value="off">Off</option>
+                    <option value="feedback">Feedback</option>
+                    <option value="weapon">Weapon</option>
+                    <option value="bow">Bow</option>
+                    <option value="vibration">Vibration</option>
+                  </select>
+                </div>
+                <div class="setting-item">
+                  <label>Strength</label>
+                  <input type="range" id="left-trigger-strength" min="1" max="8" value="4" />
+                  <span id="left-trigger-strength-value">4</span>
+                </div>
+              </div>
+              <div class="setting-group">
+                <h4>Right Trigger (R2)</h4>
+                <div class="setting-item">
+                  <label>Effect</label>
+                  <select id="right-trigger-effect">
+                    <option value="off">Off</option>
+                    <option value="feedback">Feedback</option>
+                    <option value="weapon">Weapon</option>
+                    <option value="bow">Bow</option>
+                    <option value="vibration">Vibration</option>
+                  </select>
+                </div>
+                <div class="setting-item">
+                  <label>Strength</label>
+                  <input type="range" id="right-trigger-strength" min="1" max="8" value="4" />
+                  <span id="right-trigger-strength-value">4</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- LEDs Tab -->
+          <div id="leds-panel" class="panel">
+            <h3>LED Settings</h3>
+            <div class="settings-grid">
+              <div class="setting-group">
+                <h4>Lightbar Color</h4>
+                <div class="color-picker">
+                  <input type="color" id="lightbar-color" value="#0000ff" />
+                  <div class="color-presets">
+                    <button class="color-preset" style="background: #ff0000" data-color="#ff0000"></button>
+                    <button class="color-preset" style="background: #00ff00" data-color="#00ff00"></button>
+                    <button class="color-preset" style="background: #0000ff" data-color="#0000ff"></button>
+                    <button class="color-preset" style="background: #ffff00" data-color="#ffff00"></button>
+                    <button class="color-preset" style="background: #ff00ff" data-color="#ff00ff"></button>
+                    <button class="color-preset" style="background: #00ffff" data-color="#00ffff"></button>
+                    <button class="color-preset" style="background: #ffffff" data-color="#ffffff"></button>
+                  </div>
+                </div>
+              </div>
+              <div class="setting-group">
+                <h4>Player LEDs</h4>
+                <div class="player-leds">
+                  <label><input type="checkbox" class="player-led" data-led="0" /> LED 1</label>
+                  <label><input type="checkbox" class="player-led" data-led="1" /> LED 2</label>
+                  <label><input type="checkbox" class="player-led" data-led="2" checked /> LED 3</label>
+                  <label><input type="checkbox" class="player-led" data-led="3" /> LED 4</label>
+                  <label><input type="checkbox" class="player-led" data-led="4" /> LED 5</label>
+                </div>
+              </div>
+              <div class="setting-group">
+                <h4>Mute LED</h4>
+                <select id="mute-led">
+                  <option value="off">Off</option>
+                  <option value="on">On</option>
+                  <option value="breathing">Breathing</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Haptics Tab -->
+          <div id="haptics-panel" class="panel">
+            <h3>Haptic Feedback</h3>
+            <div class="settings-grid">
+              <div class="setting-group">
+                <h4>Rumble Test</h4>
+                <div class="setting-item">
+                  <label>Left Motor</label>
+                  <input type="range" id="rumble-left" min="0" max="255" value="0" />
+                  <span id="rumble-left-value">0</span>
+                </div>
+                <div class="setting-item">
+                  <label>Right Motor</label>
+                  <input type="range" id="rumble-right" min="0" max="255" value="0" />
+                  <span id="rumble-right-value">0</span>
+                </div>
+                <button id="test-rumble-btn" class="btn btn-primary">Test Rumble</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <span>DualControl v0.1.0</span>
+      <span>PlayStation Controller Management for Windows</span>
+    </footer>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
