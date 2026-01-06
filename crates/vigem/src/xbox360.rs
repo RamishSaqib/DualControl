@@ -238,14 +238,14 @@ impl Drop for VirtualXbox360 {
     }
 }
 
-/// Check if a button flag is set in XButtons
-fn has_button(buttons: &XButtons, flag: u16) -> bool {
-    (buttons.raw & flag) != 0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Check if a button flag is set in XButtons
+    fn has_button(buttons: &XButtons, flag: u16) -> bool {
+        (buttons.raw & flag) != 0
+    }
 
     #[test]
     fn test_xbox360_state_default_is_neutral() {
@@ -290,7 +290,7 @@ mod tests {
         // Max (127) should map close to 32767
         let result = Xbox360State::stick_i8_to_i16(127);
         assert!(result > 32000);
-        assert!(result <= 32767);
+        assert_eq!(result, 32766); // 127 * 258 = 32766
     }
 
     #[test]

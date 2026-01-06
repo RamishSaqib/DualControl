@@ -3,16 +3,22 @@
 //! This crate provides the core functionality for DualControl:
 //! - HID device enumeration and communication
 //! - DS4 and DualSense controller protocol parsing
+//! - Controller output (LEDs, haptics, adaptive triggers)
 //! - Profile management and button remapping
 //! - Gyro and motion processing
 
 pub mod hid;
+pub mod output;
 pub mod protocol;
 
 // Re-export commonly used types
 pub use hid::{
     controller_type_from_product_id, enumerate_controllers, product_ids, ConnectionType,
     ControllerInfo, ControllerType, EnumerateError, SONY_VENDOR_ID,
+};
+pub use output::{
+    AdaptiveTriggerEffect, DualSenseOutput, DualSenseOutputError, LightbarColor, MuteLedMode,
+    PlayerLeds,
 };
 pub use protocol::{
     ds4::{parse_ds4_usb_report, parse_dpad, Ds4ParseError},
