@@ -8,6 +8,8 @@ description = "ViGEmBus bindings for DualControl"
 [dependencies]
 thiserror.workspace = true
 tracing.workspace = true
+vigem-client = "0.1"
+dualcontrol-core = { path = "../core" }
 
 [dev-dependencies]
 pretty_assertions.workspace = true
