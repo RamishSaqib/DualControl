@@ -5,12 +5,14 @@
 //! - DS4 and DualSense controller protocol parsing
 //! - Controller output (LEDs, haptics, adaptive triggers)
 //! - Profile management and button remapping
+//! - Controller service and processing
 //! - Gyro and motion processing
 
 pub mod hid;
 pub mod output;
 pub mod profile;
 pub mod protocol;
+pub mod service;
 
 // Re-export commonly used types
 pub use hid::{
@@ -29,4 +31,7 @@ pub use protocol::{
     ds4::{parse_ds4_usb_report, parse_dpad, Ds4ParseError},
     dualsense::{parse_dualsense_usb_report, DualSenseParseError},
     ControllerState,
+};
+pub use service::{
+    ControllerSession, ProcessedState, ServiceConfig, ServiceError, SessionStats,
 };
