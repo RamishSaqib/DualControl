@@ -4,12 +4,13 @@
 //! for the DualControl UI.
 
 use dualcontrol_core::{
-    enumerate_controllers, ControllerInfo, ControllerType, Profile,
-    AdaptiveTriggerEffect, LightbarColor, PlayerLeds,
+    enumerate_controllers, AdaptiveTriggerEffect, ControllerEvent, ControllerInfo, ControllerType,
+    ControllerWatcher, LightbarColor, Profile, WatcherConfig,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
-use tauri::State;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Application state shared across IPC commands
 pub struct AppState {
@@ -47,23 +48,23 @@ impl Default for AppState {
 /// Controller info returned to the frontend
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ControllerInfoDto {
+    pub path: String,
     pub name: String,
     pub controller_type: String,
     pub connection_type: String,
-    pub serial: Option<String>,
 }
 
 impl From<&ControllerInfo> for ControllerInfoDto {
     fn from(info: &ControllerInfo) -> Self {
         Self {
-            name: format!("{:?}", info.controller_type),
+            path: info.path.clone(),
+            name: info.name.clone(),
             controller_type: match info.controller_type {
                 ControllerType::DualShock4 => "DualShock 4".to_string(),
                 ControllerType::DualSense => "DualSense".to_string(),
                 ControllerType::DualSenseEdge => "DualSense Edge".to_string(),
             },
-            connection_type: format!("{:?}", info.connection_type),
-            serial: info.serial_number.clone(),
+            connection_type: format!("{:?}", info.connection),
         }
     }
 }
@@ -92,6 +93,19 @@ pub struct SystemStatus {
     pub active_profile: String,
 }
 
+/// Event payload for controller connected/disconnected
+#[derive(Debug, Clone, Serialize)]
+pub struct ControllerEventPayload {
+    pub event_type: String,
+    pub controller: ControllerInfoDto,
+}
+
+/// Event payload for ViGEm status changes
+#[derive(Debug, Clone, Serialize)]
+pub struct VigemStatusPayload {
+    pub available: bool,
+}
+
 // ========== IPC Commands ==========
 
 /// Get the current system status
@@ -108,7 +122,7 @@ fn get_status(state: State<AppState>) -> SystemStatus {
     }
 }
 
-/// Scan for connected controllers
+/// Scan for connected controllers (manual refresh)
 #[tauri::command]
 fn scan_controllers(state: State<AppState>) -> Vec<ControllerInfoDto> {
     let found = enumerate_controllers().unwrap_or_default();
@@ -208,7 +222,11 @@ fn set_trigger_effect(
             let start = params.get("start").and_then(|v| v.as_u64()).unwrap_or(2) as u8;
             let end = params.get("end").and_then(|v| v.as_u64()).unwrap_or(5) as u8;
             let strength = params.get("strength").and_then(|v| v.as_u64()).unwrap_or(6) as u8;
-            AdaptiveTriggerEffect::Weapon { start, end, strength }
+            AdaptiveTriggerEffect::Weapon {
+                start,
+                end,
+                strength,
+            }
         }
         _ => AdaptiveTriggerEffect::Off,
     };
@@ -226,12 +244,105 @@ fn test_rumble(left: u8, right: u8) -> Result<(), String> {
     Ok(())
 }
 
+/// Start the controller watcher background task
+fn start_controller_watcher(app_handle: AppHandle) {
+    let config = WatcherConfig {
+        poll_interval_ms: 1000,
+        emit_initial_state: true,
+    };
+
+    let (watcher, mut event_rx) = ControllerWatcher::new(config);
+
+    // Spawn the watcher task
+    tauri::async_runtime::spawn(async move {
+        watcher.watch().await;
+    });
+
+    // Spawn the event handler task
+    let handle = app_handle.clone();
+    tauri::async_runtime::spawn(async move {
+        while let Some(event) = event_rx.recv().await {
+            let state = handle.state::<AppState>();
+
+            match event {
+                ControllerEvent::Connected(info) => {
+                    // Update state
+                    {
+                        let mut controllers = state.controllers.lock().unwrap();
+                        if !controllers.iter().any(|c| c.path == info.path) {
+                            controllers.push(info.clone());
+                        }
+                    }
+
+                    // Emit event to frontend
+                    let payload = ControllerEventPayload {
+                        event_type: "connected".to_string(),
+                        controller: ControllerInfoDto::from(&info),
+                    };
+                    let _ = handle.emit("controller-change", payload);
+                }
+                ControllerEvent::Disconnected(info) => {
+                    // Update state
+                    {
+                        let mut controllers = state.controllers.lock().unwrap();
+                        controllers.retain(|c| c.path != info.path);
+                    }
+
+                    // Emit event to frontend
+                    let payload = ControllerEventPayload {
+                        event_type: "disconnected".to_string(),
+                        controller: ControllerInfoDto::from(&info),
+                    };
+                    let _ = handle.emit("controller-change", payload);
+                }
+                ControllerEvent::Error(err) => {
+                    tracing::warn!("Controller watcher error: {}", err);
+                }
+            }
+        }
+    });
+}
+
+/// Start the ViGEm status checker background task
+fn start_vigem_checker(app_handle: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(5));
+        let mut last_status = dualcontrol_vigem::VigemBus::is_available();
+
+        loop {
+            interval.tick().await;
+
+            let current_status = dualcontrol_vigem::VigemBus::is_available();
+
+            if current_status != last_status {
+                last_status = current_status;
+
+                // Update state
+                let state = app_handle.state::<AppState>();
+                *state.vigem_available.lock().unwrap() = current_status;
+
+                // Emit event to frontend
+                let payload = VigemStatusPayload {
+                    available: current_status,
+                };
+                let _ = app_handle.emit("vigem-status", payload);
+            }
+        }
+    });
+}
+
 /// Run the Tauri application
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .manage(AppState::default())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            start_controller_watcher(handle.clone());
+            start_vigem_checker(handle);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_status,
             scan_controllers,

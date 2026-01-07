@@ -16,8 +16,9 @@ pub mod service;
 
 // Re-export commonly used types
 pub use hid::{
-    controller_type_from_product_id, enumerate_controllers, product_ids, ConnectionType,
-    ControllerInfo, ControllerType, EnumerateError, SONY_VENDOR_ID,
+    compare_controller_lists, controller_type_from_product_id, enumerate_controllers, product_ids,
+    ConnectionType, ControllerEvent, ControllerInfo, ControllerType, ControllerWatcher,
+    EnumerateError, WatcherConfig, SONY_VENDOR_ID,
 };
 pub use output::{
     AdaptiveTriggerEffect, DualSenseOutput, DualSenseOutputError, LightbarColor, MuteLedMode,

@@ -26,6 +26,7 @@ The module structure follows Rust conventions with each subdirectory containing 
 // Example imports enabled by lib.rs re-exports
 use dualcontrol_core::{
     enumerate_controllers, ControllerInfo,          // from hid
+    ControllerWatcher, ControllerEvent, WatcherConfig, // from hid/watcher
     ControllerState, parse_ds4_usb_report,          // from protocol
     DualSenseOutput, AdaptiveTriggerEffect,         // from output
     Profile, ButtonMapping,                          // from profile
@@ -38,5 +39,6 @@ use dualcontrol_core::{
 - All public types derive `Serialize` and `Deserialize` via serde for JSON serialization in profiles and IPC.
 - Error types use `thiserror` for structured error handling with `#[error(...)]` attribute macros.
 - Test modules are embedded in each source file using `#[cfg(test)]`.
+- The `hid` module now exports watcher types (`ControllerWatcher`, `ControllerEvent`, `WatcherConfig`) for automatic controller detection.
 
 Created and maintained by Nori.

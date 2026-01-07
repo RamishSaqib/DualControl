@@ -16,6 +16,7 @@ Cargo.lock
 .DS_Store
 Thumbs.db
 
-# Tauri (will be added later)
+# Tauri
 /tauri-app/node_modules/
 /tauri-app/dist/
+/tauri-app/src-tauri/gen/

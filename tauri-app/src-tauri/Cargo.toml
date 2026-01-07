@@ -6,7 +6,7 @@ description = "DualControl - PlayStation Controller Management"
 license = "MIT"
 
 [lib]
-name = "dualcontrol_app"
+name = "dualcontrol_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

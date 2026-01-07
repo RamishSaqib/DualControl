@@ -4,8 +4,10 @@
 //! PlayStation controllers over USB and Bluetooth.
 
 mod enumerate;
+pub mod watcher;
 
 pub use enumerate::{
-    controller_type_from_product_id, enumerate_controllers, product_ids, ConnectionType,
-    ControllerInfo, ControllerType, EnumerateError, SONY_VENDOR_ID,
+    compare_controller_lists, controller_type_from_product_id, enumerate_controllers, product_ids,
+    ConnectionType, ControllerInfo, ControllerType, EnumerateError, SONY_VENDOR_ID,
 };
+pub use watcher::{ControllerEvent, ControllerWatcher, WatcherConfig};

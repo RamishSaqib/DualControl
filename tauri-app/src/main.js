@@ -2,6 +2,7 @@
 // Communicates with the Tauri backend via IPC
 
 const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
 
 // ========== State ==========
 let currentProfile = null;
@@ -24,12 +25,47 @@ async function init() {
   // Set up event listeners
   setupEventListeners();
 
+  // Subscribe to backend events for automatic updates
+  await setupBackendEventListeners();
+
   // Initial data load
   await refreshStatus();
   await loadProfiles();
-  await scanControllers();
+
+  // Note: Controller list will be populated automatically by backend events
+  // The watcher emits initial state on startup
 
   console.log('DualControl UI initialized');
+}
+
+// ========== Backend Event Listeners ==========
+async function setupBackendEventListeners() {
+  // Listen for controller connect/disconnect events
+  await listen('controller-change', (event) => {
+    console.log('Controller event:', event.payload);
+    const { event_type, controller } = event.payload;
+
+    if (event_type === 'connected') {
+      // Add controller if not already in list
+      if (!controllers.find(c => c.path === controller.path)) {
+        controllers.push(controller);
+        updateControllerList();
+        updateControllerCount();
+      }
+    } else if (event_type === 'disconnected') {
+      // Remove controller from list
+      controllers = controllers.filter(c => c.path !== controller.path);
+      updateControllerList();
+      updateControllerCount();
+    }
+  });
+
+  // Listen for ViGEm status changes
+  await listen('vigem-status', (event) => {
+    console.log('ViGEm status event:', event.payload);
+    const { available } = event.payload;
+    updateVigemStatus(available);
+  });
 }
 
 // ========== Event Listeners ==========
@@ -39,7 +75,7 @@ function setupEventListeners() {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
   });
 
-  // Scan button
+  // Scan button (now "Rescan" for manual refresh)
   scanBtn.addEventListener('click', scanControllers);
 
   // Profile actions
@@ -104,22 +140,24 @@ function switchTab(tabName) {
 async function refreshStatus() {
   try {
     const status = await invoke('get_status');
-
-    // Update ViGEm status
-    vigemStatus.textContent = status.vigem_available
-      ? 'ViGEm: Ready'
-      : 'ViGEm: Not Available';
-    vigemStatus.classList.toggle('success', status.vigem_available);
-    vigemStatus.classList.toggle('error', !status.vigem_available);
-
-    // Update controller count
+    updateVigemStatus(status.vigem_available);
     controllerCount.textContent = `Controllers: ${status.controller_count}`;
-
   } catch (error) {
     console.error('Failed to get status:', error);
     vigemStatus.textContent = 'ViGEm: Error';
     vigemStatus.classList.add('error');
+    vigemStatus.classList.remove('success');
   }
+}
+
+function updateVigemStatus(available) {
+  vigemStatus.textContent = available ? 'ViGEm: Ready' : 'ViGEm: Not Available';
+  vigemStatus.classList.toggle('success', available);
+  vigemStatus.classList.toggle('error', !available);
+}
+
+function updateControllerCount() {
+  controllerCount.textContent = `Controllers: ${controllers.length}`;
 }
 
 // ========== Controllers ==========
@@ -130,12 +168,12 @@ async function scanControllers() {
   try {
     controllers = await invoke('scan_controllers');
     updateControllerList();
-    await refreshStatus();
+    updateControllerCount();
   } catch (error) {
     console.error('Failed to scan controllers:', error);
   } finally {
     scanBtn.disabled = false;
-    scanBtn.textContent = 'Scan for Controllers';
+    scanBtn.textContent = 'Rescan';
   }
 }
 
@@ -146,7 +184,7 @@ function updateControllerList() {
   }
 
   controllerList.innerHTML = controllers.map((controller, index) => `
-    <div class="controller-item" data-index="${index}">
+    <div class="controller-item" data-index="${index}" data-path="${controller.path}">
       <span class="controller-icon">🎮</span>
       <div class="controller-info">
         <h3>${controller.controller_type}</h3>

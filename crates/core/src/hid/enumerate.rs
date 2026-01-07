@@ -66,8 +66,80 @@ pub enum ConnectionType {
 
 /// Enumerate all connected PlayStation controllers
 pub fn enumerate_controllers() -> Result<Vec<ControllerInfo>, EnumerateError> {
-    // TODO: Implement in GREEN phase
-    unimplemented!("enumerate_controllers not yet implemented")
+    let api = hidapi::HidApi::new().map_err(|e| EnumerateError::HidApiInit(e.to_string()))?;
+
+    let mut controllers = Vec::new();
+
+    for device in api.device_list() {
+        // Only check Sony devices
+        if device.vendor_id() != SONY_VENDOR_ID {
+            continue;
+        }
+
+        // Check if it's a supported controller
+        let controller_type = match controller_type_from_product_id(device.product_id()) {
+            Some(ct) => ct,
+            None => continue,
+        };
+
+        // Determine connection type based on interface number
+        // USB: interface 3, Bluetooth: interface -1 or other
+        let connection = if device.interface_number() == 3 || device.interface_number() == -1 {
+            // For DualSense, USB uses interface 3
+            // Bluetooth typically shows as -1
+            if device.interface_number() == -1 {
+                ConnectionType::Bluetooth
+            } else {
+                ConnectionType::Usb
+            }
+        } else {
+            // Skip other interfaces to avoid duplicates
+            continue;
+        };
+
+        let name = device
+            .product_string()
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("{:?}", controller_type));
+
+        let path = device.path().to_string_lossy().to_string();
+
+        controllers.push(ControllerInfo {
+            path,
+            name,
+            controller_type,
+            connection,
+            vendor_id: device.vendor_id(),
+            product_id: device.product_id(),
+        });
+    }
+
+    Ok(controllers)
+}
+
+/// Compare two controller lists and return the differences
+///
+/// Returns a tuple of (added_controllers, removed_controllers)
+/// Controllers are matched by their path (unique device identifier)
+pub fn compare_controller_lists(
+    previous: &[ControllerInfo],
+    current: &[ControllerInfo],
+) -> (Vec<ControllerInfo>, Vec<ControllerInfo>) {
+    // Find controllers that are in current but not in previous (added)
+    let added: Vec<ControllerInfo> = current
+        .iter()
+        .filter(|c| !previous.iter().any(|p| p.path == c.path))
+        .cloned()
+        .collect();
+
+    // Find controllers that are in previous but not in current (removed)
+    let removed: Vec<ControllerInfo> = previous
+        .iter()
+        .filter(|p| !current.iter().any(|c| c.path == p.path))
+        .cloned()
+        .collect();
+
+    (added, removed)
 }
 
 /// Determine controller type from product ID
@@ -148,5 +220,80 @@ mod tests {
     fn test_sony_vendor_id_is_correct() {
         // Sony's vendor ID should be 0x054C
         assert_eq!(SONY_VENDOR_ID, 0x054C);
+    }
+
+    // Helper to create test ControllerInfo
+    fn make_test_controller(path: &str, controller_type: ControllerType) -> ControllerInfo {
+        ControllerInfo {
+            path: path.to_string(),
+            name: format!("{:?}", controller_type),
+            controller_type,
+            connection: ConnectionType::Usb,
+            vendor_id: SONY_VENDOR_ID,
+            product_id: product_ids::DUALSENSE,
+        }
+    }
+
+    #[test]
+    fn test_compare_controller_lists_detects_added_controller() {
+        // Given an empty previous list and a list with one controller
+        let previous: Vec<ControllerInfo> = vec![];
+        let current = vec![make_test_controller("/dev/hid0", ControllerType::DualSense)];
+
+        // When we compare the lists
+        let (added, removed) = compare_controller_lists(&previous, &current);
+
+        // Then the new controller should be in the added list
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0].path, "/dev/hid0");
+        assert_eq!(removed.len(), 0);
+    }
+
+    #[test]
+    fn test_compare_controller_lists_detects_removed_controller() {
+        // Given a previous list with one controller and an empty current list
+        let previous = vec![make_test_controller("/dev/hid0", ControllerType::DualSense)];
+        let current: Vec<ControllerInfo> = vec![];
+
+        // When we compare the lists
+        let (added, removed) = compare_controller_lists(&previous, &current);
+
+        // Then the old controller should be in the removed list
+        assert_eq!(added.len(), 0);
+        assert_eq!(removed.len(), 1);
+        assert_eq!(removed[0].path, "/dev/hid0");
+    }
+
+    #[test]
+    fn test_compare_controller_lists_detects_both_added_and_removed() {
+        // Given different controllers in previous and current lists
+        let previous = vec![make_test_controller(
+            "/dev/hid0",
+            ControllerType::DualShock4,
+        )];
+        let current = vec![make_test_controller("/dev/hid1", ControllerType::DualSense)];
+
+        // When we compare the lists
+        let (added, removed) = compare_controller_lists(&previous, &current);
+
+        // Then we should detect both the addition and removal
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0].path, "/dev/hid1");
+        assert_eq!(removed.len(), 1);
+        assert_eq!(removed[0].path, "/dev/hid0");
+    }
+
+    #[test]
+    fn test_compare_controller_lists_no_changes() {
+        // Given identical lists
+        let previous = vec![make_test_controller("/dev/hid0", ControllerType::DualSense)];
+        let current = vec![make_test_controller("/dev/hid0", ControllerType::DualSense)];
+
+        // When we compare the lists
+        let (added, removed) = compare_controller_lists(&previous, &current);
+
+        // Then no changes should be detected
+        assert_eq!(added.len(), 0);
+        assert_eq!(removed.len(), 0);
     }
 }

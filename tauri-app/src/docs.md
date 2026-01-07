@@ -4,16 +4,26 @@ Path: @/tauri-app/src
 
 ### Overview
 
-Frontend source directory containing the JavaScript application logic and CSS styling for the DualControl web UI.
+Frontend source directory containing the JavaScript application logic and CSS styling for the DualControl web UI. The frontend subscribes to backend events for real-time controller detection.
 
 ### How it fits into the larger codebase
 
 | File | Purpose |
 |------|---------|
-| `main.js` | Application logic, Tauri IPC calls, event handlers |
+| `main.js` | Application logic, Tauri IPC calls, backend event listeners |
 | `styles.css` | Dark theme CSS with custom properties |
 
-These files are loaded by `@/tauri-app/index.html` and communicate with `@/tauri-app/src-tauri/src/lib.rs` via Tauri's `invoke()` API.
+These files are loaded by `@/tauri-app/index.html` and communicate with `@/tauri-app/src-tauri/src/lib.rs` via:
+- `invoke()`: Request/response IPC commands
+- `listen()`: Subscribe to backend-emitted events
+
+```
+                         invoke('scan_controllers')
++------------------+  -------------------------------->  +------------------+
+|   Frontend JS    |                                    |  Tauri Backend   |
+|   main.js        |  <-------------------------------- |  lib.rs          |
++------------------+         emit('controller-change')  +------------------+
+```
 
 ### Core Implementation
 
@@ -25,22 +35,24 @@ Global state:
 
 Initialization flow:
 1. `setupEventListeners()`: Bind UI events
-2. `refreshStatus()`: Get ViGEm status, controller count
-3. `loadProfiles()`: Populate profile dropdown
-4. `scanControllers()`: Initial controller enumeration
+2. `setupBackendEventListeners()`: Subscribe to backend events
+3. `refreshStatus()`: Get ViGEm status, controller count
+4. `loadProfiles()`: Populate profile dropdown
+5. Controller list populated automatically by `controller-change` events (no initial `scanControllers()` call needed)
+
+Backend event subscriptions:
+| Event | Handler |
+|-------|---------|
+| `controller-change` | Add/remove controller from `controllers` array, update UI |
+| `vigem-status` | Update ViGEm status indicator |
 
 Key functions:
 | Function | Purpose |
 |----------|---------|
-| `switchTab(tabName)` | Tab navigation |
-| `refreshStatus()` | Calls `get_status` IPC |
-| `scanControllers()` | Calls `scan_controllers` IPC |
-| `loadProfiles()` | Calls `get_profiles`, `get_active_profile` |
-| `loadProfile(name)` | Calls `set_active_profile`, refreshes UI |
-| `saveProfile()` | Calls `save_profile` with `currentProfile` |
-| `setLightbarColor(hex)` | Converts hex to RGB, calls `set_lightbar` |
-| `applyTriggerEffect(trigger)` | Calls `set_trigger_effect` |
-| `testRumble()` | Calls `test_rumble` |
+| `setupBackendEventListeners()` | Registers `listen()` callbacks for backend events |
+| `scanControllers()` | Manual rescan via `scan_controllers` IPC (button changed to "Rescan") |
+| `updateControllerList()` | Renders `controllers` array to DOM |
+| `updateVigemStatus(available)` | Updates ViGEm status indicator text and styling |
 
 Development fallback:
 - Checks `window.__TAURI__` at startup
@@ -65,15 +77,12 @@ Key UI components:
 - `.sidebar`: Controller list, profile selector
 - `.tabs`, `.tab`: Tab navigation
 - `.panel`: Tab content containers
-- `.setting-group`, `.setting-item`: Settings forms
-- `.mapping-grid`, `.mapping-item`: Button mapping grid
-- `.color-picker`, `.color-preset`: Lightbar color controls
 
 ### Things to Know
 
+- **Event-driven updates**: Controllers auto-appear/disappear without user action. The backend watcher emits `controller-change` events, and the frontend updates the list reactively.
 - **No framework**: Pure vanilla JavaScript, no React/Vue/etc.
-- **Tauri API v2**: Uses `window.__TAURI__.core.invoke()` not the v1 API.
-- **Range slider values**: Sliders update adjacent `<span>` elements with current value.
-- **Profile UI sync**: `updateUIFromProfile()` and `updateProfileFromUI()` keep form state and `currentProfile` in sync.
+- **Tauri API v2**: Uses `window.__TAURI__.core.invoke()` and `window.__TAURI__.event.listen()`.
+- **Rescan button**: The scan button is labeled "Rescan" since initial detection is automatic; it provides a manual fallback.
 
 Created and maintained by Nori.
