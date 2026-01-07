@@ -68,7 +68,8 @@ The Tauri app is the user-facing component that ties together the core library f
 ### Things to Know
 
 - **Tauri v2**: Uses Tauri 2.x with `tauri-plugin-shell` and `@tauri-apps/api` v2.
-- **No build step for development**: The frontend is vanilla JS/CSS/HTML served directly by Vite.
+- **Event-driven controller detection**: The backend runs a `ControllerWatcher` that polls for controller changes and emits `controller-change` events to the frontend. Users do not need to manually scan.
+- **ViGEm status monitoring**: A background task polls `VigemBus::is_available()` every 5 seconds and emits `vigem-status` events on changes.
 - **State management**: `AppState` uses `Mutex` wrappers for thread-safe access to profiles, controllers, and settings.
 - **Fallback for non-Tauri**: The frontend checks `window.__TAURI__` and falls back to dev mode without backend.
 

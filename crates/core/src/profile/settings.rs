@@ -517,7 +517,7 @@ mod tests {
     #[test]
     fn test_stick_settings_apply_full_value() {
         let settings = StickSettings::default();
-        let (x, y) = settings.apply(127, 0);
+        let (x, _y) = settings.apply(127, 0);
         // Should be close to max after rescaling
         assert!(x > 100);
     }
