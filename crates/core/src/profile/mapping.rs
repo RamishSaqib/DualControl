@@ -76,7 +76,6 @@ pub enum ButtonAction {
     Macro { name: String },
 }
 
-
 impl ButtonAction {
     /// Create a simple button mapping
     pub fn button(target: VirtualButton) -> Self {
@@ -220,8 +219,7 @@ pub enum StickAxis {
 }
 
 /// Stick mapping configuration
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct StickMapping {
     /// Invert left stick X axis
     pub invert_left_x: bool,
@@ -234,7 +232,6 @@ pub struct StickMapping {
     /// Swap left and right sticks
     pub swap_sticks: bool,
 }
-
 
 impl StickMapping {
     pub fn new() -> Self {

@@ -101,8 +101,17 @@ impl StickSettings {
     /// Output: -128 to 127 after deadzone, curve, and sensitivity
     pub fn apply(&self, x: i8, y: i8) -> (i8, i8) {
         // Normalize to -1.0 to 1.0
-        let nx = x as f32 / 127.0;
-        let ny = y as f32 / 127.0;
+        // Use 128.0 for negative values to handle -128 correctly
+        let nx = if x >= 0 {
+            x as f32 / 127.0
+        } else {
+            x as f32 / 128.0
+        };
+        let ny = if y >= 0 {
+            y as f32 / 127.0
+        } else {
+            y as f32 / 128.0
+        };
 
         // Calculate magnitude
         let magnitude = match self.deadzone_shape {
@@ -203,8 +212,8 @@ impl TriggerSettings {
     /// Input: 0-255
     /// Output: 0-255 after deadzone and sensitivity
     pub fn apply(&self, value: u8) -> u8 {
-        // Check deadzone
-        if value < self.deadzone {
+        // Check deadzone (values at or below deadzone are treated as zero)
+        if value <= self.deadzone {
             return 0;
         }
 
@@ -517,7 +526,7 @@ mod tests {
     #[test]
     fn test_stick_settings_apply_full_value() {
         let settings = StickSettings::default();
-        let (x, y) = settings.apply(127, 0);
+        let (x, _y) = settings.apply(127, 0);
         // Should be close to max after rescaling
         assert!(x > 100);
     }

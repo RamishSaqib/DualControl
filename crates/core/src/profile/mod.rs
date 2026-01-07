@@ -10,7 +10,7 @@
 mod mapping;
 mod settings;
 
-pub use mapping::{ButtonAction, ButtonMapping, StickMapping};
+pub use mapping::{ButtonAction, ButtonMapping, PhysicalButton, StickMapping, VirtualButton};
 pub use settings::{
     DeadzoneShape, Profile, ProfileError, StickCurve, StickSettings, TriggerSettings,
 };

@@ -1,6 +1,6 @@
 //! Virtual Xbox 360 controller implementation
 
-use dualcontrol_core::ControllerState;
+use dualcontrol_core::{ButtonAction, ButtonMapping, ControllerState, VirtualButton};
 use thiserror::Error;
 use vigem_client::{Client, TargetId, XButtons, XGamepad, Xbox360Wired};
 
@@ -57,6 +57,109 @@ pub struct Xbox360State {
 }
 
 impl Xbox360State {
+    /// Create Xbox360State from ControllerState using profile button mappings
+    ///
+    /// This applies the ButtonMapping from the profile instead of using
+    /// hardcoded PlayStation → Xbox button conversions.
+    pub fn from_mapped(ps: &ControllerState, mapping: &ButtonMapping) -> Self {
+        let mut state = Self::default();
+
+        // Apply each button mapping
+        Self::apply_button(&mut state, &mapping.cross, ps.cross);
+        Self::apply_button(&mut state, &mapping.circle, ps.circle);
+        Self::apply_button(&mut state, &mapping.square, ps.square);
+        Self::apply_button(&mut state, &mapping.triangle, ps.triangle);
+        Self::apply_button(&mut state, &mapping.l1, ps.l1);
+        Self::apply_button(&mut state, &mapping.r1, ps.r1);
+        Self::apply_button(&mut state, &mapping.l3, ps.l3);
+        Self::apply_button(&mut state, &mapping.r3, ps.r3);
+        Self::apply_button(&mut state, &mapping.dpad_up, ps.dpad_up);
+        Self::apply_button(&mut state, &mapping.dpad_down, ps.dpad_down);
+        Self::apply_button(&mut state, &mapping.dpad_left, ps.dpad_left);
+        Self::apply_button(&mut state, &mapping.dpad_right, ps.dpad_right);
+        Self::apply_button(&mut state, &mapping.share, ps.share);
+        Self::apply_button(&mut state, &mapping.options, ps.options);
+        Self::apply_button(&mut state, &mapping.ps, ps.ps);
+        Self::apply_button(&mut state, &mapping.touchpad, ps.touchpad_click);
+
+        // L2/R2 digital button mapping (for button actions)
+        // The actual trigger value is set separately
+        Self::apply_button(&mut state, &mapping.l2, ps.l2 > 128);
+        Self::apply_button(&mut state, &mapping.r2, ps.r2 > 128);
+
+        // Set analog values (triggers and sticks)
+        state.lt = ps.l2;
+        state.rt = ps.r2;
+        state.left_stick_x = Self::stick_i8_to_i16(ps.left_stick_x);
+        state.left_stick_y = Self::stick_i8_to_i16(-ps.left_stick_y); // Y is inverted
+        state.right_stick_x = Self::stick_i8_to_i16(ps.right_stick_x);
+        state.right_stick_y = Self::stick_i8_to_i16(-ps.right_stick_y); // Y is inverted
+
+        state
+    }
+
+    /// Apply a button action to the state
+    fn apply_button(state: &mut Self, action: &ButtonAction, pressed: bool) {
+        if !pressed {
+            return;
+        }
+
+        match action {
+            ButtonAction::Button { target } => {
+                Self::set_virtual_button(state, *target, true);
+            }
+            ButtonAction::None => {
+                // Button is disabled, do nothing
+            }
+            ButtonAction::Toggle { target } => {
+                // Toggle requires session state - for now treat as simple button
+                // Full toggle implementation requires ButtonActionState
+                Self::set_virtual_button(state, *target, true);
+            }
+            ButtonAction::Turbo { target, rate: _ } => {
+                // Turbo requires timing state - for now treat as simple button
+                // Full turbo implementation requires ButtonActionState with timing
+                Self::set_virtual_button(state, *target, true);
+            }
+            ButtonAction::Macro { name: _ } => {
+                // Macros not implemented yet
+            }
+        }
+    }
+
+    /// Set a virtual button to the given value
+    fn set_virtual_button(state: &mut Self, button: VirtualButton, value: bool) {
+        match button {
+            VirtualButton::A => state.a = value,
+            VirtualButton::B => state.b = value,
+            VirtualButton::X => state.x = value,
+            VirtualButton::Y => state.y = value,
+            VirtualButton::LB => state.lb = value,
+            VirtualButton::RB => state.rb = value,
+            VirtualButton::LT => {
+                // LT as button sets trigger to max
+                if value {
+                    state.lt = 255;
+                }
+            }
+            VirtualButton::RT => {
+                // RT as button sets trigger to max
+                if value {
+                    state.rt = 255;
+                }
+            }
+            VirtualButton::LS => state.ls = value,
+            VirtualButton::RS => state.rs = value,
+            VirtualButton::DpadUp => state.dpad_up = value,
+            VirtualButton::DpadDown => state.dpad_down = value,
+            VirtualButton::DpadLeft => state.dpad_left = value,
+            VirtualButton::DpadRight => state.dpad_right = value,
+            VirtualButton::Back => state.back = value,
+            VirtualButton::Start => state.start = value,
+            VirtualButton::Guide => state.guide = value,
+        }
+    }
+
     /// Convert to vigem-client's XGamepad format
     fn to_xgamepad(&self) -> XGamepad {
         let mut raw: u16 = 0;
@@ -474,5 +577,152 @@ mod tests {
         assert!(xbox.dpad_right);
         assert!(!xbox.dpad_down);
         assert!(!xbox.dpad_left);
+    }
+
+    // ========== from_mapped Tests ==========
+
+    #[test]
+    fn test_from_mapped_default_mapping() {
+        // Default ButtonMapping should produce same result as From<&ControllerState>
+        let mut ps = ControllerState::default();
+        ps.cross = true;
+        ps.circle = true;
+
+        let mapping = ButtonMapping::default();
+        let xbox = Xbox360State::from_mapped(&ps, &mapping);
+
+        assert!(xbox.a); // Cross → A (default mapping)
+        assert!(xbox.b); // Circle → B (default mapping)
+    }
+
+    #[test]
+    fn test_from_mapped_swapped_buttons() {
+        // Swap cross and circle mappings
+        let mut mapping = ButtonMapping::default();
+        mapping.cross = ButtonAction::Button {
+            target: VirtualButton::B,
+        };
+        mapping.circle = ButtonAction::Button {
+            target: VirtualButton::A,
+        };
+
+        let mut ps = ControllerState::default();
+        ps.cross = true;
+
+        let xbox = Xbox360State::from_mapped(&ps, &mapping);
+
+        assert!(!xbox.a); // Cross is now mapped to B
+        assert!(xbox.b); // Cross pressed, mapped to B
+    }
+
+    #[test]
+    fn test_from_mapped_disabled_button() {
+        let mut mapping = ButtonMapping::default();
+        mapping.cross = ButtonAction::None; // Disable cross
+
+        let mut ps = ControllerState::default();
+        ps.cross = true;
+
+        let xbox = Xbox360State::from_mapped(&ps, &mapping);
+
+        // Cross is disabled, so A should not be pressed
+        assert!(!xbox.a);
+    }
+
+    #[test]
+    fn test_from_mapped_dpad() {
+        let mut ps = ControllerState::default();
+        ps.dpad_up = true;
+        ps.dpad_right = true;
+
+        let mapping = ButtonMapping::default();
+        let xbox = Xbox360State::from_mapped(&ps, &mapping);
+
+        assert!(xbox.dpad_up);
+        assert!(xbox.dpad_right);
+        assert!(!xbox.dpad_down);
+        assert!(!xbox.dpad_left);
+    }
+
+    #[test]
+    fn test_from_mapped_triggers_analog() {
+        let mut ps = ControllerState::default();
+        ps.l2 = 100;
+        ps.r2 = 200;
+
+        let mapping = ButtonMapping::default();
+        let xbox = Xbox360State::from_mapped(&ps, &mapping);
+
+        // Analog values should be preserved
+        assert_eq!(xbox.lt, 100);
+        assert_eq!(xbox.rt, 200);
+    }
+
+    #[test]
+    fn test_from_mapped_sticks() {
+        let mut ps = ControllerState::default();
+        ps.left_stick_x = 64;
+        ps.left_stick_y = -64;
+
+        let mapping = ButtonMapping::default();
+        let xbox = Xbox360State::from_mapped(&ps, &mapping);
+
+        // Sticks should be converted from i8 to i16
+        assert!(xbox.left_stick_x > 0);
+        assert!(xbox.left_stick_y > 0); // Y inverted: -64 → +64
+    }
+
+    #[test]
+    fn test_from_mapped_button_to_different_target() {
+        // Map triangle to back button
+        let mut mapping = ButtonMapping::default();
+        mapping.triangle = ButtonAction::Button {
+            target: VirtualButton::Back,
+        };
+
+        let mut ps = ControllerState::default();
+        ps.triangle = true;
+
+        let xbox = Xbox360State::from_mapped(&ps, &mapping);
+
+        assert!(!xbox.y); // Triangle NOT mapped to Y
+        assert!(xbox.back); // Triangle mapped to Back
+    }
+
+    #[test]
+    fn test_from_mapped_multiple_buttons_same_target() {
+        // Map both cross and circle to A
+        let mut mapping = ButtonMapping::default();
+        mapping.cross = ButtonAction::Button {
+            target: VirtualButton::A,
+        };
+        mapping.circle = ButtonAction::Button {
+            target: VirtualButton::A,
+        };
+
+        let mut ps = ControllerState::default();
+        ps.circle = true; // Only circle pressed
+
+        let xbox = Xbox360State::from_mapped(&ps, &mapping);
+
+        assert!(xbox.a); // Circle triggers A
+    }
+
+    #[test]
+    fn test_set_virtual_button_lt_as_button() {
+        let mut state = Xbox360State::default();
+        Xbox360State::set_virtual_button(&mut state, VirtualButton::LT, true);
+
+        // LT as button should set trigger to max
+        assert_eq!(state.lt, 255);
+    }
+
+    #[test]
+    fn test_set_virtual_button_rt_as_button() {
+        let mut state = Xbox360State::default();
+        Xbox360State::set_virtual_button(&mut state, VirtualButton::RT, true);
+
+        // RT as button should set trigger to max
+        assert_eq!(state.rt, 255);
     }
 }

@@ -25,7 +25,7 @@ pub use output::{
 };
 pub use profile::{
     ButtonAction, ButtonMapping, DeadzoneShape, Profile, ProfileError, StickCurve, StickMapping,
-    StickSettings, TriggerSettings,
+    StickSettings, TriggerSettings, VirtualButton,
 };
 pub use protocol::{
     ds4::{parse_dpad, parse_ds4_usb_report, Ds4ParseError},
