@@ -1,6 +1,8 @@
 //! Virtual Xbox 360 controller implementation
 
-use dualcontrol_core::{ButtonAction, ButtonMapping, ControllerState, VirtualButton};
+use dualcontrol_core::{
+    ButtonAction, ButtonActionState, ButtonMapping, ControllerState, PhysicalButton, VirtualButton,
+};
 use thiserror::Error;
 use vigem_client::{Client, TargetId, XButtons, XGamepad, Xbox360Wired};
 
@@ -61,31 +63,33 @@ impl Xbox360State {
     ///
     /// This applies the ButtonMapping from the profile instead of using
     /// hardcoded PlayStation → Xbox button conversions.
+    ///
+    /// Note: For Toggle and Turbo actions, this version treats them as simple
+    /// button presses. Use `from_mapped_with_state` for full functionality.
     pub fn from_mapped(ps: &ControllerState, mapping: &ButtonMapping) -> Self {
         let mut state = Self::default();
 
-        // Apply each button mapping
-        Self::apply_button(&mut state, &mapping.cross, ps.cross);
-        Self::apply_button(&mut state, &mapping.circle, ps.circle);
-        Self::apply_button(&mut state, &mapping.square, ps.square);
-        Self::apply_button(&mut state, &mapping.triangle, ps.triangle);
-        Self::apply_button(&mut state, &mapping.l1, ps.l1);
-        Self::apply_button(&mut state, &mapping.r1, ps.r1);
-        Self::apply_button(&mut state, &mapping.l3, ps.l3);
-        Self::apply_button(&mut state, &mapping.r3, ps.r3);
-        Self::apply_button(&mut state, &mapping.dpad_up, ps.dpad_up);
-        Self::apply_button(&mut state, &mapping.dpad_down, ps.dpad_down);
-        Self::apply_button(&mut state, &mapping.dpad_left, ps.dpad_left);
-        Self::apply_button(&mut state, &mapping.dpad_right, ps.dpad_right);
-        Self::apply_button(&mut state, &mapping.share, ps.share);
-        Self::apply_button(&mut state, &mapping.options, ps.options);
-        Self::apply_button(&mut state, &mapping.ps, ps.ps);
-        Self::apply_button(&mut state, &mapping.touchpad, ps.touchpad_click);
+        // Apply each button mapping (simple version without state)
+        Self::apply_button_simple(&mut state, &mapping.cross, ps.cross);
+        Self::apply_button_simple(&mut state, &mapping.circle, ps.circle);
+        Self::apply_button_simple(&mut state, &mapping.square, ps.square);
+        Self::apply_button_simple(&mut state, &mapping.triangle, ps.triangle);
+        Self::apply_button_simple(&mut state, &mapping.l1, ps.l1);
+        Self::apply_button_simple(&mut state, &mapping.r1, ps.r1);
+        Self::apply_button_simple(&mut state, &mapping.l3, ps.l3);
+        Self::apply_button_simple(&mut state, &mapping.r3, ps.r3);
+        Self::apply_button_simple(&mut state, &mapping.dpad_up, ps.dpad_up);
+        Self::apply_button_simple(&mut state, &mapping.dpad_down, ps.dpad_down);
+        Self::apply_button_simple(&mut state, &mapping.dpad_left, ps.dpad_left);
+        Self::apply_button_simple(&mut state, &mapping.dpad_right, ps.dpad_right);
+        Self::apply_button_simple(&mut state, &mapping.share, ps.share);
+        Self::apply_button_simple(&mut state, &mapping.options, ps.options);
+        Self::apply_button_simple(&mut state, &mapping.ps, ps.ps);
+        Self::apply_button_simple(&mut state, &mapping.touchpad, ps.touchpad_click);
 
         // L2/R2 digital button mapping (for button actions)
-        // The actual trigger value is set separately
-        Self::apply_button(&mut state, &mapping.l2, ps.l2 > 128);
-        Self::apply_button(&mut state, &mapping.r2, ps.r2 > 128);
+        Self::apply_button_simple(&mut state, &mapping.l2, ps.l2 > 128);
+        Self::apply_button_simple(&mut state, &mapping.r2, ps.r2 > 128);
 
         // Set analog values (triggers and sticks)
         state.lt = ps.l2;
@@ -98,8 +102,66 @@ impl Xbox360State {
         state
     }
 
-    /// Apply a button action to the state
-    fn apply_button(state: &mut Self, action: &ButtonAction, pressed: bool) {
+    /// Create Xbox360State from ControllerState with full button action state
+    ///
+    /// This version properly handles Toggle and Turbo actions using the
+    /// provided ButtonActionState for state tracking.
+    pub fn from_mapped_with_state(
+        ps: &ControllerState,
+        mapping: &ButtonMapping,
+        action_state: &mut ButtonActionState,
+    ) -> Self {
+        let mut state = Self::default();
+
+        // Helper macro to apply button with state
+        macro_rules! apply_btn {
+            ($physical:ident, $action:expr, $pressed:expr) => {
+                Self::apply_button_with_state(
+                    &mut state,
+                    PhysicalButton::$physical,
+                    $action,
+                    $pressed,
+                    action_state,
+                );
+                action_state.set_pressed(PhysicalButton::$physical, $pressed);
+            };
+        }
+
+        // Apply each button mapping with state
+        apply_btn!(Cross, &mapping.cross, ps.cross);
+        apply_btn!(Circle, &mapping.circle, ps.circle);
+        apply_btn!(Square, &mapping.square, ps.square);
+        apply_btn!(Triangle, &mapping.triangle, ps.triangle);
+        apply_btn!(L1, &mapping.l1, ps.l1);
+        apply_btn!(R1, &mapping.r1, ps.r1);
+        apply_btn!(L3, &mapping.l3, ps.l3);
+        apply_btn!(R3, &mapping.r3, ps.r3);
+        apply_btn!(DpadUp, &mapping.dpad_up, ps.dpad_up);
+        apply_btn!(DpadDown, &mapping.dpad_down, ps.dpad_down);
+        apply_btn!(DpadLeft, &mapping.dpad_left, ps.dpad_left);
+        apply_btn!(DpadRight, &mapping.dpad_right, ps.dpad_right);
+        apply_btn!(Share, &mapping.share, ps.share);
+        apply_btn!(Options, &mapping.options, ps.options);
+        apply_btn!(Ps, &mapping.ps, ps.ps);
+        apply_btn!(Touchpad, &mapping.touchpad, ps.touchpad_click);
+
+        // L2/R2 digital button mapping
+        apply_btn!(L2, &mapping.l2, ps.l2 > 128);
+        apply_btn!(R2, &mapping.r2, ps.r2 > 128);
+
+        // Set analog values (triggers and sticks)
+        state.lt = ps.l2;
+        state.rt = ps.r2;
+        state.left_stick_x = Self::stick_i8_to_i16(ps.left_stick_x);
+        state.left_stick_y = Self::stick_i8_to_i16(-ps.left_stick_y); // Y is inverted
+        state.right_stick_x = Self::stick_i8_to_i16(ps.right_stick_x);
+        state.right_stick_y = Self::stick_i8_to_i16(-ps.right_stick_y); // Y is inverted
+
+        state
+    }
+
+    /// Apply a button action to the state (simple version, no state tracking)
+    fn apply_button_simple(state: &mut Self, action: &ButtonAction, pressed: bool) {
         if !pressed {
             return;
         }
@@ -112,14 +174,42 @@ impl Xbox360State {
                 // Button is disabled, do nothing
             }
             ButtonAction::Toggle { target } => {
-                // Toggle requires session state - for now treat as simple button
-                // Full toggle implementation requires ButtonActionState
+                // Without state, treat as simple button
                 Self::set_virtual_button(state, *target, true);
             }
             ButtonAction::Turbo { target, rate: _ } => {
-                // Turbo requires timing state - for now treat as simple button
-                // Full turbo implementation requires ButtonActionState with timing
+                // Without state, treat as simple button
                 Self::set_virtual_button(state, *target, true);
+            }
+            ButtonAction::Macro { name: _ } => {
+                // Macros not implemented yet
+            }
+        }
+    }
+
+    /// Apply a button action with full state tracking for toggle/turbo
+    fn apply_button_with_state(
+        state: &mut Self,
+        physical: PhysicalButton,
+        action: &ButtonAction,
+        pressed: bool,
+        action_state: &mut ButtonActionState,
+    ) {
+        match action {
+            ButtonAction::Button { target } => {
+                Self::set_virtual_button(state, *target, pressed);
+            }
+            ButtonAction::None => {
+                // Button is disabled, do nothing
+            }
+            ButtonAction::Toggle { target } => {
+                let was_pressed = action_state.was_pressed(physical);
+                let output = action_state.update_toggle(*target, pressed, was_pressed);
+                Self::set_virtual_button(state, *target, output);
+            }
+            ButtonAction::Turbo { target, rate } => {
+                let output = action_state.update_turbo(physical, *target, pressed, *rate);
+                Self::set_virtual_button(state, *target, output);
             }
             ButtonAction::Macro { name: _ } => {
                 // Macros not implemented yet
@@ -724,5 +814,117 @@ mod tests {
 
         // RT as button should set trigger to max
         assert_eq!(state.rt, 255);
+    }
+
+    // ========== from_mapped_with_state Tests ==========
+
+    #[test]
+    fn test_from_mapped_with_state_basic() {
+        let mut ps = ControllerState::default();
+        ps.cross = true;
+
+        let mapping = ButtonMapping::default();
+        let mut action_state = ButtonActionState::new();
+
+        let xbox = Xbox360State::from_mapped_with_state(&ps, &mapping, &mut action_state);
+
+        assert!(xbox.a); // Cross → A
+    }
+
+    #[test]
+    fn test_from_mapped_with_state_toggle_on() {
+        let mut mapping = ButtonMapping::default();
+        mapping.cross = ButtonAction::Toggle {
+            target: VirtualButton::A,
+        };
+
+        let mut action_state = ButtonActionState::new();
+
+        // First press toggles ON
+        let mut ps = ControllerState::default();
+        ps.cross = true;
+        let xbox = Xbox360State::from_mapped_with_state(&ps, &mapping, &mut action_state);
+        assert!(xbox.a); // Toggle is now ON
+
+        // Release
+        ps.cross = false;
+        let xbox = Xbox360State::from_mapped_with_state(&ps, &mapping, &mut action_state);
+        assert!(xbox.a); // Toggle stays ON even when released
+    }
+
+    #[test]
+    fn test_from_mapped_with_state_toggle_off() {
+        let mut mapping = ButtonMapping::default();
+        mapping.cross = ButtonAction::Toggle {
+            target: VirtualButton::A,
+        };
+
+        let mut action_state = ButtonActionState::new();
+
+        // First press toggles ON
+        let mut ps = ControllerState::default();
+        ps.cross = true;
+        Xbox360State::from_mapped_with_state(&ps, &mapping, &mut action_state);
+
+        // Release
+        ps.cross = false;
+        Xbox360State::from_mapped_with_state(&ps, &mapping, &mut action_state);
+
+        // Second press toggles OFF
+        ps.cross = true;
+        let xbox = Xbox360State::from_mapped_with_state(&ps, &mapping, &mut action_state);
+        assert!(!xbox.a); // Toggle is now OFF
+    }
+
+    #[test]
+    fn test_from_mapped_with_state_turbo() {
+        let mut mapping = ButtonMapping::default();
+        mapping.cross = ButtonAction::Turbo {
+            target: VirtualButton::A,
+            rate: 10,
+        };
+
+        let mut action_state = ButtonActionState::new();
+
+        // Press and hold
+        let mut ps = ControllerState::default();
+        ps.cross = true;
+        let _xbox = Xbox360State::from_mapped_with_state(&ps, &mapping, &mut action_state);
+
+        // Turbo state should be created
+        assert!(action_state
+            .turbo_states
+            .contains_key(&PhysicalButton::Cross));
+
+        // Release
+        ps.cross = false;
+        let xbox = Xbox360State::from_mapped_with_state(&ps, &mapping, &mut action_state);
+        assert!(!xbox.a); // Released, turbo stops
+
+        // Turbo state should be cleared
+        assert!(!action_state
+            .turbo_states
+            .contains_key(&PhysicalButton::Cross));
+    }
+
+    #[test]
+    fn test_from_mapped_with_state_updates_prev_pressed() {
+        let mapping = ButtonMapping::default();
+        let mut action_state = ButtonActionState::new();
+
+        // Press cross
+        let mut ps = ControllerState::default();
+        ps.cross = true;
+        Xbox360State::from_mapped_with_state(&ps, &mapping, &mut action_state);
+
+        // Cross should now be in prev_pressed
+        assert!(action_state.was_pressed(PhysicalButton::Cross));
+
+        // Release cross
+        ps.cross = false;
+        Xbox360State::from_mapped_with_state(&ps, &mapping, &mut action_state);
+
+        // Cross should no longer be in prev_pressed
+        assert!(!action_state.was_pressed(PhysicalButton::Cross));
     }
 }

@@ -25,12 +25,15 @@ pub use output::{
     PlayerLeds,
 };
 pub use profile::{
-    ButtonAction, ButtonMapping, DeadzoneShape, Profile, ProfileError, StickCurve, StickMapping,
-    StickSettings, TriggerSettings, VirtualButton,
+    ButtonAction, ButtonMapping, DeadzoneShape, PhysicalButton, Profile, ProfileError, StickCurve,
+    StickMapping, StickSettings, TriggerSettings, VirtualButton,
 };
 pub use protocol::{
     ds4::{parse_dpad, parse_ds4_usb_report, Ds4ParseError},
     dualsense::{parse_dualsense_usb_report, DualSenseParseError},
     ControllerState,
 };
-pub use service::{ControllerSession, ProcessedState, ServiceConfig, ServiceError, SessionStats};
+pub use service::{
+    ButtonActionState, ControllerSession, ProcessedState, ServiceConfig, ServiceError,
+    SessionStats, TurboState,
+};

@@ -12,6 +12,9 @@ Cargo.lock
 # Claude Code
 .claude/
 
+# Git Worktrees
+.worktrees/
+
 # OS
 .DS_Store
 Thumbs.db
