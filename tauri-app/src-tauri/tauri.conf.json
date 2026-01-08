@@ -9,7 +9,13 @@
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
+  "plugins": {
+    "shell": {
+      "open": true
+    }
+  },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "title": "DualControl",

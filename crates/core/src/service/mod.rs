@@ -6,6 +6,8 @@
 //! - Sends output to virtual Xbox controllers via ViGEmBus
 //! - Manages LED and haptic output to physical controllers
 
+pub mod emulation;
+
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 use thiserror::Error;

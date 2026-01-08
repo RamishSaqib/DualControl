@@ -18,7 +18,7 @@ pub mod service;
 pub use hid::{
     compare_controller_lists, controller_type_from_product_id, enumerate_controllers, product_ids,
     ConnectionType, ControllerEvent, ControllerInfo, ControllerType, ControllerWatcher,
-    EnumerateError, WatcherConfig, SONY_VENDOR_ID,
+    EnumerateError, HidDevice, HidDeviceError, WatcherConfig, SONY_VENDOR_ID,
 };
 pub use output::{
     AdaptiveTriggerEffect, DualSenseOutput, DualSenseOutputError, LightbarColor, MuteLedMode,
@@ -34,6 +34,9 @@ pub use protocol::{
     ControllerState,
 };
 pub use service::{
+    emulation::{
+        EmulationHandle, EmulationSession, EmulationStats, EmulationStatus, EmulationTick,
+    },
     ButtonActionState, ControllerSession, ProcessedState, ServiceConfig, ServiceError,
     SessionStats, TurboState,
 };

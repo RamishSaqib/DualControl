@@ -1,26 +1,35 @@
 // DualControl Frontend
 // Communicates with the Tauri backend via IPC
 
-const { invoke } = window.__TAURI__.core;
-const { listen } = window.__TAURI__.event;
-
 // ========== State ==========
 let currentProfile = null;
 let controllers = [];
+let invoke = null;
+let listen = null;
+// Emulation state per controller path
+let emulationState = {}; // { path: { running: bool, battery: number, charging: bool } }
 
 // ========== DOM Elements ==========
-const vigemStatus = document.getElementById('vigem-status');
-const controllerCount = document.getElementById('controller-count');
-const controllerList = document.getElementById('controller-list');
-const profileSelect = document.getElementById('profile-select');
-const scanBtn = document.getElementById('scan-btn');
-const saveProfileBtn = document.getElementById('save-profile-btn');
-const newProfileBtn = document.getElementById('new-profile-btn');
-const testRumbleBtn = document.getElementById('test-rumble-btn');
+let vigemStatus, controllerCount, controllerList, profileSelect;
+let scanBtn, saveProfileBtn, newProfileBtn, testRumbleBtn;
 
 // ========== Initialization ==========
 async function init() {
   console.log('DualControl UI initializing...');
+
+  // Get Tauri APIs
+  invoke = window.__TAURI__.core.invoke;
+  listen = window.__TAURI__.event.listen;
+
+  // Get DOM elements
+  vigemStatus = document.getElementById('vigem-status');
+  controllerCount = document.getElementById('controller-count');
+  controllerList = document.getElementById('controller-list');
+  profileSelect = document.getElementById('profile-select');
+  scanBtn = document.getElementById('scan-btn');
+  saveProfileBtn = document.getElementById('save-profile-btn');
+  newProfileBtn = document.getElementById('new-profile-btn');
+  testRumbleBtn = document.getElementById('test-rumble-btn');
 
   // Set up event listeners
   setupEventListeners();
@@ -32,8 +41,12 @@ async function init() {
   await refreshStatus();
   await loadProfiles();
 
-  // Note: Controller list will be populated automatically by backend events
-  // The watcher emits initial state on startup
+  // Do initial scan to catch controllers connected before frontend loaded
+  // (backend events may fire before frontend subscribes)
+  await scanControllers();
+
+  // Sync emulation state with backend
+  await syncEmulationStatus();
 
   console.log('DualControl UI initialized');
 }
@@ -65,6 +78,18 @@ async function setupBackendEventListeners() {
     console.log('ViGEm status event:', event.payload);
     const { available } = event.payload;
     updateVigemStatus(available);
+  });
+
+  // Listen for emulation status updates
+  await listen('emulation-status', (event) => {
+    console.log('Emulation status event:', event.payload);
+    const { controller_path, running, battery_level, battery_charging } = event.payload;
+    emulationState[controller_path] = {
+      running,
+      battery: battery_level,
+      charging: battery_charging
+    };
+    updateControllerList();
   });
 }
 
@@ -183,23 +208,112 @@ function updateControllerList() {
     return;
   }
 
-  controllerList.innerHTML = controllers.map((controller, index) => `
-    <div class="controller-item" data-index="${index}" data-path="${controller.path}">
+  controllerList.innerHTML = controllers.map((controller, index) => {
+    const displayName = controller.custom_name || controller.controller_type;
+    const state = emulationState[controller.path] || { running: false, battery: null, charging: false };
+    const isEmulating = state.running;
+    const batteryDisplay = (state.battery != null && state.battery !== undefined) ? formatBattery(state.battery, state.charging) : '';
+
+    return `
+    <div class="controller-item ${isEmulating ? 'emulating' : ''}" data-index="${index}" data-path="${controller.path}">
       <span class="controller-icon">🎮</span>
       <div class="controller-info">
-        <h3>${controller.controller_type}</h3>
-        <p>${controller.connection_type}</p>
+        <h3 class="controller-name">${displayName}</h3>
+        <p>${controller.connection_type}${batteryDisplay}</p>
+      </div>
+      <div class="controller-actions">
+        <button class="emulate-btn ${isEmulating ? 'stop' : 'start'}" title="${isEmulating ? 'Stop emulation' : 'Start emulation'}">
+          ${isEmulating ? '⏹' : '▶'}
+        </button>
+        <button class="rename-btn" title="Rename controller">✏️</button>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 
   // Add click handlers
   controllerList.querySelectorAll('.controller-item').forEach(item => {
-    item.addEventListener('click', () => {
+    item.addEventListener('click', (e) => {
+      // Don't select if clicking a button
+      if (e.target.tagName === 'BUTTON') return;
       document.querySelectorAll('.controller-item').forEach(i => i.classList.remove('active'));
       item.classList.add('active');
     });
+
+    // Emulate button click
+    item.querySelector('.emulate-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const path = item.dataset.path;
+      toggleEmulation(path);
+    });
+
+    // Rename button click
+    item.querySelector('.rename-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const path = item.dataset.path;
+      const controller = controllers.find(c => c.path === path);
+      renameController(path, controller);
+    });
   });
+}
+
+// Format battery display
+function formatBattery(level, charging) {
+  const icon = charging ? '⚡' : '🔋';
+  return ` • ${icon} ${level}%`;
+}
+
+// Sync emulation status with backend
+async function syncEmulationStatus() {
+  try {
+    const statuses = await invoke('get_emulation_status');
+    // Mark all running emulations and sync battery state
+    statuses.forEach(status => {
+      emulationState[status.controller_path] = {
+        running: status.running,
+        battery: status.battery_level,
+        charging: status.battery_charging
+      };
+    });
+    updateControllerList();
+  } catch (error) {
+    console.error('Failed to sync emulation status:', error);
+  }
+}
+
+// Toggle emulation for a controller
+async function toggleEmulation(path) {
+  const state = emulationState[path] || { running: false };
+
+  try {
+    if (state.running) {
+      await invoke('stop_emulation', { path });
+      emulationState[path] = { ...state, running: false };
+    } else {
+      await invoke('start_emulation', { path });
+      emulationState[path] = { ...state, running: true };
+    }
+    updateControllerList();
+  } catch (error) {
+    console.error('Failed to toggle emulation:', error);
+    alert('Emulation error: ' + error);
+  }
+}
+
+async function renameController(path, controller) {
+  const currentName = controller.custom_name || controller.controller_type;
+  const newName = prompt('Enter a name for this controller:', currentName);
+
+  if (newName === null) return; // Cancelled
+
+  try {
+    await invoke('rename_controller', { path, name: newName.trim() });
+    // Update local state
+    controller.custom_name = newName.trim() || null;
+    updateControllerList();
+  } catch (error) {
+    console.error('Failed to rename controller:', error);
+  }
 }
 
 // ========== Profiles ==========
@@ -354,18 +468,19 @@ async function testRumble() {
 
 // ========== Start ==========
 // Wait for Tauri to be ready
-if (window.__TAURI__) {
-  init();
-} else {
-  window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.__TAURI__ && window.__TAURI__.core) {
+    init();
+  } else {
     // Fallback for development without Tauri
     console.log('Running in development mode (no Tauri backend)');
+
+    // Get DOM elements
+    vigemStatus = document.getElementById('vigem-status');
+    controllerCount = document.getElementById('controller-count');
 
     // Mock status
     vigemStatus.textContent = 'ViGEm: Dev Mode';
     controllerCount.textContent = 'Controllers: 0';
-
-    // Set up basic UI
-    setupEventListeners();
-  });
-}
+  }
+});

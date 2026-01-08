@@ -94,6 +94,20 @@ pub fn parse_ds4_usb_report(report: &[u8]) -> Result<ControllerState, Ds4ParseEr
     let l2 = report[8];
     let r2 = report[9];
 
+    // Parse battery status from byte 12 (USB) or byte 30 (BT)
+    // Lower 4 bits: level (0-10), Bit 4: cable connected (charging when cable + not full)
+    let battery_byte = report[12];
+    let battery_raw = battery_byte & 0x0F;
+    let cable_connected = (battery_byte & 0x10) != 0;
+    // DS4 reports 0-10 when on cable, 0-10 when on battery
+    // Value of 11 (0x0B) means fully charged
+    let battery_level = if battery_raw >= 10 {
+        100
+    } else {
+        battery_raw * 10
+    };
+    let battery_charging = cable_connected && battery_raw < 10;
+
     Ok(ControllerState {
         // Face buttons
         cross,
@@ -133,6 +147,10 @@ pub fn parse_ds4_usb_report(report: &[u8]) -> Result<ControllerState, Ds4ParseEr
         left_stick_y,
         right_stick_x,
         right_stick_y,
+
+        // Battery
+        battery_level,
+        battery_charging,
 
         // Touchpad and motion - not parsed yet
         ..Default::default()
@@ -521,6 +539,48 @@ mod tests {
 
         // Then touchpad_click should be pressed
         assert!(state.touchpad_click);
+    }
+
+    #[test]
+    fn test_parse_ds4_battery_half_charged() {
+        // Given a report with 50% battery, not charging
+        let mut report = create_neutral_ds4_report();
+        report[12] = 0x05; // Battery level 5 (50%), no cable
+
+        // When we parse it
+        let state = parse_ds4_usb_report(&report).unwrap();
+
+        // Then battery should be 50%, not charging
+        assert_eq!(state.battery_level, 50);
+        assert!(!state.battery_charging);
+    }
+
+    #[test]
+    fn test_parse_ds4_battery_charging() {
+        // Given a report with battery charging via cable
+        let mut report = create_neutral_ds4_report();
+        report[12] = 0x18; // Battery level 8 (80%), cable connected (bit 4)
+
+        // When we parse it
+        let state = parse_ds4_usb_report(&report).unwrap();
+
+        // Then battery should be 80%, charging
+        assert_eq!(state.battery_level, 80);
+        assert!(state.battery_charging);
+    }
+
+    #[test]
+    fn test_parse_ds4_battery_full() {
+        // Given a report with full battery on cable
+        let mut report = create_neutral_ds4_report();
+        report[12] = 0x1B; // Battery level 11 (full), cable connected
+
+        // When we parse it
+        let state = parse_ds4_usb_report(&report).unwrap();
+
+        // Then battery should be 100%, not charging (full)
+        assert_eq!(state.battery_level, 100);
+        assert!(!state.battery_charging);
     }
 
     #[test]

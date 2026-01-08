@@ -24,8 +24,14 @@ use thiserror::Error;
 /// Minimum size for a valid DualSense USB input report
 pub const DUALSENSE_USB_REPORT_SIZE: usize = 64;
 
+/// Minimum size for a valid DualSense Bluetooth input report
+pub const DUALSENSE_BT_REPORT_SIZE: usize = 78;
+
 /// DualSense USB report ID
 pub const DUALSENSE_USB_REPORT_ID: u8 = 0x01;
+
+/// DualSense Bluetooth report ID
+pub const DUALSENSE_BT_REPORT_ID: u8 = 0x31;
 
 /// Errors that can occur during DualSense parsing
 #[derive(Error, Debug, PartialEq)]
@@ -90,6 +96,13 @@ pub fn parse_dualsense_usb_report(report: &[u8]) -> Result<ControllerState, Dual
     let touchpad_click = (buttons3 & 0x02) != 0;
     let mute = (buttons3 & 0x04) != 0;
 
+    // Parse battery status from byte 53
+    // Lower 4 bits: level (0-10), Bit 4: charging
+    let battery_byte = report[53];
+    let battery_raw = battery_byte & 0x0F;
+    let battery_level = battery_raw.min(10) * 10; // Convert 0-10 to 0-100
+    let battery_charging = (battery_byte & 0x10) != 0;
+
     Ok(ControllerState {
         // Face buttons
         cross,
@@ -130,7 +143,108 @@ pub fn parse_dualsense_usb_report(report: &[u8]) -> Result<ControllerState, Dual
         right_stick_x,
         right_stick_y,
 
+        // Battery
+        battery_level,
+        battery_charging,
+
         // Touchpad and motion - not parsed yet
+        ..Default::default()
+    })
+}
+
+/// Parse a DualSense Bluetooth input report into a ControllerState
+///
+/// Bluetooth reports are 78 bytes with report ID 0x31.
+/// Data offsets are shifted by 1 byte compared to USB (after a flags byte).
+pub fn parse_dualsense_bt_report(report: &[u8]) -> Result<ControllerState, DualSenseParseError> {
+    // Validate report length
+    if report.len() < DUALSENSE_BT_REPORT_SIZE {
+        return Err(DualSenseParseError::ReportTooShort {
+            expected: DUALSENSE_BT_REPORT_SIZE,
+            actual: report.len(),
+        });
+    }
+
+    // Validate report ID
+    if report[0] != DUALSENSE_BT_REPORT_ID {
+        return Err(DualSenseParseError::InvalidReportId {
+            expected: DUALSENSE_BT_REPORT_ID,
+            actual: report[0],
+        });
+    }
+
+    // Bluetooth has a flags byte at position 1, so data starts at byte 2
+    // Parse sticks (convert 0-255 to -128 to 127)
+    let left_stick_x = (report[2] as i16 - 128) as i8;
+    let left_stick_y = (report[3] as i16 - 128) as i8;
+    let right_stick_x = (report[4] as i16 - 128) as i8;
+    let right_stick_y = (report[5] as i16 - 128) as i8;
+
+    // Parse analog triggers (offset by 1 from USB)
+    let l2 = report[6];
+    let r2 = report[7];
+
+    // Parse d-pad and face buttons from byte 9 (offset by 1)
+    let buttons1 = report[9];
+    let dpad_value = buttons1 & 0x0F;
+    let (dpad_up, dpad_down, dpad_left, dpad_right) = parse_dpad(dpad_value);
+    let square = (buttons1 & 0x10) != 0;
+    let cross = (buttons1 & 0x20) != 0;
+    let circle = (buttons1 & 0x40) != 0;
+    let triangle = (buttons1 & 0x80) != 0;
+
+    // Parse shoulder and menu buttons from byte 10
+    let buttons2 = report[10];
+    let l1 = (buttons2 & 0x01) != 0;
+    let r1 = (buttons2 & 0x02) != 0;
+    let l2_button = (buttons2 & 0x04) != 0;
+    let r2_button = (buttons2 & 0x08) != 0;
+    let share = (buttons2 & 0x10) != 0;
+    let options = (buttons2 & 0x20) != 0;
+    let l3 = (buttons2 & 0x40) != 0;
+    let r3 = (buttons2 & 0x80) != 0;
+
+    // Parse PS, touchpad, and mute from byte 11
+    let buttons3 = report[11];
+    let ps = (buttons3 & 0x01) != 0;
+    let touchpad_click = (buttons3 & 0x02) != 0;
+    let mute = (buttons3 & 0x04) != 0;
+
+    // Parse battery status from byte 54 (offset by 1 from USB's byte 53)
+    // Lower 4 bits: level (0-10), Bit 4: charging
+    let battery_byte = report[54];
+    let battery_raw = battery_byte & 0x0F;
+    let battery_level = battery_raw.min(10) * 10;
+    let battery_charging = (battery_byte & 0x10) != 0;
+
+    Ok(ControllerState {
+        cross,
+        circle,
+        square,
+        triangle,
+        dpad_up,
+        dpad_down,
+        dpad_left,
+        dpad_right,
+        l1,
+        r1,
+        l2_button,
+        r2_button,
+        l2,
+        r2,
+        l3,
+        r3,
+        share,
+        options,
+        ps,
+        touchpad_click,
+        mute,
+        left_stick_x,
+        left_stick_y,
+        right_stick_x,
+        right_stick_y,
+        battery_level,
+        battery_charging,
         ..Default::default()
     })
 }
@@ -481,5 +595,46 @@ mod tests {
 
         // Then mute should be pressed
         assert!(state.mute);
+    }
+
+    #[test]
+    fn test_parse_dualsense_battery_half_charged() {
+        // Given a report with 50% battery
+        let mut report = create_neutral_dualsense_report();
+        report[53] = 0x05; // Battery level 5 (50%), not charging
+
+        // When we parse it
+        let state = parse_dualsense_usb_report(&report).unwrap();
+
+        // Then battery should be 50%, not charging
+        assert_eq!(state.battery_level, 50);
+        assert!(!state.battery_charging);
+    }
+
+    #[test]
+    fn test_parse_dualsense_battery_charging() {
+        // Given a report with battery charging
+        let mut report = create_neutral_dualsense_report();
+        report[53] = 0x18; // Battery level 8 (80%), charging (bit 4 set)
+
+        // When we parse it
+        let state = parse_dualsense_usb_report(&report).unwrap();
+
+        // Then battery should be 80%, charging
+        assert_eq!(state.battery_level, 80);
+        assert!(state.battery_charging);
+    }
+
+    #[test]
+    fn test_parse_dualsense_battery_full() {
+        // Given a report with full battery
+        let mut report = create_neutral_dualsense_report();
+        report[53] = 0x0A; // Battery level 10 (100%)
+
+        // When we parse it
+        let state = parse_dualsense_usb_report(&report).unwrap();
+
+        // Then battery should be 100%
+        assert_eq!(state.battery_level, 100);
     }
 }
